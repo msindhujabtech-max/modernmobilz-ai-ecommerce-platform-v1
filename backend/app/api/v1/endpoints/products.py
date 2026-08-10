@@ -58,6 +58,47 @@ def list_products(
     )
 
 
+@router.get("/search", response_model=Page[ProductRead])
+def search_products(
+    q: Optional[str] = Query(default=None, min_length=1, description="Keyword matched against name and SKU"),
+    category_id: Optional[int] = Query(default=None),
+    brand_id: Optional[int] = Query(default=None),
+    price_min: Optional[Decimal] = Query(default=None, ge=0),
+    price_max: Optional[Decimal] = Query(default=None, ge=0),
+    rating_min: Optional[Decimal] = Query(default=None, ge=0, le=5),
+    in_stock: Optional[bool] = Query(default=None, description="Filter by availability"),
+    active: Optional[bool] = Query(default=True),
+    sort_by: SortField = Query(default="created_at"),
+    sort_order: SortOrder = Query(default="desc"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    service: ProductService = Depends(get_product_service),
+) -> Page[ProductRead]:
+    """Database-backed product search (Section 8): name, SKU, brand, category,
+    price range, rating, availability. Semantic/vector search is a later phase."""
+    items, total = service.search(
+        q=q,
+        category_id=category_id,
+        brand_id=brand_id,
+        price_min=price_min,
+        price_max=price_max,
+        rating_min=rating_min,
+        in_stock=in_stock,
+        active=active,
+        sort_by=sort_by,
+        sort_order=sort_order,
+        page=page,
+        page_size=page_size,
+    )
+    total_pages = (total + page_size - 1) // page_size if total else 0
+    return Page[ProductRead](
+        items=items,
+        meta=PaginationMeta(total=total, page=page, page_size=page_size, total_pages=total_pages),
+    )
+
+
+# NOTE: /{product_id} must be registered AFTER /search, otherwise "search"
+# would be matched as product_id and fail int conversion instead of routing here.
 @router.get("/{product_id}", response_model=ProductRead)
 def get_product(product_id: int, service: ProductService = Depends(get_product_service)) -> ProductRead:
     return service.get(product_id)

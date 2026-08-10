@@ -38,6 +38,7 @@ class ProductService:
         active: Optional[bool] = None,
         name_query: Optional[str] = None,
         sku_query: Optional[str] = None,
+        keyword: Optional[str] = None,
         in_stock: Optional[bool] = None,
         sort_by: SortField = "created_at",
         sort_order: SortOrder = "desc",
@@ -54,11 +55,46 @@ class ProductService:
             active=active,
             name_query=name_query,
             sku_query=sku_query,
+            keyword=keyword,
             in_stock=in_stock,
             sort_by=sort_by,
             sort_order=sort_order,
             offset=offset,
             limit=page_size,
+        )
+
+    def search(
+        self,
+        *,
+        q: Optional[str] = None,
+        category_id: Optional[int] = None,
+        brand_id: Optional[int] = None,
+        price_min: Optional[Decimal] = None,
+        price_max: Optional[Decimal] = None,
+        rating_min: Optional[Decimal] = None,
+        in_stock: Optional[bool] = None,
+        active: Optional[bool] = True,
+        sort_by: SortField = "created_at",
+        sort_order: SortOrder = "desc",
+        page: int = 1,
+        page_size: int = 20,
+    ) -> Tuple[List[Product], int]:
+        """Database-backed search (Section 8): keyword (name/SKU) + structured
+        filters. Defaults to active=True since search is a customer-facing
+        feature. Will be enhanced with semantic/vector search in a later phase."""
+        return self.list(
+            category_id=category_id,
+            brand_id=brand_id,
+            price_min=price_min,
+            price_max=price_max,
+            rating_min=rating_min,
+            active=active,
+            keyword=q,
+            in_stock=in_stock,
+            sort_by=sort_by,
+            sort_order=sort_order,
+            page=page,
+            page_size=page_size,
         )
 
     # --- writes ------------------------------------------------------------

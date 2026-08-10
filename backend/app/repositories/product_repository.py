@@ -4,7 +4,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import List, Literal, Optional, Tuple
 
-from sqlalchemy import asc, desc, func, select
+from sqlalchemy import asc, desc, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.product import Product
@@ -48,6 +48,7 @@ class ProductRepository(BaseRepository[Product]):
         active: Optional[bool] = None,
         name_query: Optional[str] = None,
         sku_query: Optional[str] = None,
+        keyword: Optional[str] = None,
         in_stock: Optional[bool] = None,
         sort_by: SortField = "created_at",
         sort_order: SortOrder = "desc",
@@ -74,6 +75,11 @@ class ProductRepository(BaseRepository[Product]):
             conditions.append(Product.name.ilike(f"%{name_query}%"))
         if sku_query:
             conditions.append(Product.sku.ilike(f"%{sku_query}%"))
+        if keyword:
+            # Used by /products/search: matches name OR sku (Section 8).
+            conditions.append(
+                or_(Product.name.ilike(f"%{keyword}%"), Product.sku.ilike(f"%{keyword}%"))
+            )
         if in_stock is True:
             conditions.append(Product.stock_quantity > 0)
         elif in_stock is False:
