@@ -13,8 +13,9 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api"
     LOG_LEVEL: str = "INFO"
 
-    # Database
-    DATABASE_URL: str = "postgresql+psycopg://modernmobilz:modernmobilz@localhost:5432/modernmobilz"
+    # Database - supports both SQLite (local dev) and PostgreSQL (production)
+    DATABASE_URL: str = "sqlite:///./modernmobilz.db"
+    USE_SQLITE: bool = True
 
     # Redis
     REDIS_URL: str = "redis://localhost:6379/0"

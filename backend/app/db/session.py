@@ -6,7 +6,13 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
 
-engine = create_engine(settings.DATABASE_URL, pool_pre_ping=True, future=True)
+# Create engine with SQLite-specific settings if using SQLite
+engine_kwargs = {"pool_pre_ping": True, "future": True}
+if settings.USE_SQLITE:
+    engine_kwargs["connect_args"] = {"check_same_thread": False}
+    engine_kwargs["echo"] = False
+
+engine = create_engine(settings.DATABASE_URL, **engine_kwargs)
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
 
