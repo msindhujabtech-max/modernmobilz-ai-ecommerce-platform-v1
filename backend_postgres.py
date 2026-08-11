@@ -2,23 +2,41 @@
 """
 ModernMobilz Backend - PostgreSQL Version
 Connect to PostgreSQL for production data storage
+Production-ready with Azure support
 """
-from http.server import HTTPServer, BaseHTTPRequestHandler
+import os
 import json
 import psycopg2
 import psycopg2.extras
 import hashlib
 import secrets
 from datetime import datetime
+from dotenv import load_dotenv
+from flask import Flask, request, jsonify
+from flask_cors import CORS
 
-# PostgreSQL connection details
+# Load environment variables
+load_dotenv()
+
+# Flask app initialization
+app = Flask(__name__)
+
+# PostgreSQL connection details - Environment-aware
 DB_CONFIG = {
-    'host': 'localhost',
-    'database': 'modernmobilz',
-    'user': 'postgres',
-    'password': 'postgres',
-    'port': 5432
+    'host': os.getenv('DB_HOST', 'localhost'),
+    'database': os.getenv('DB_NAME', 'modernmobilz'),
+    'user': os.getenv('DB_USER', 'postgres'),
+    'password': os.getenv('DB_PASSWORD', 'postgres'),
+    'port': int(os.getenv('DB_PORT', 5432))
 }
+
+# CORS configuration - Allow Azure frontend
+FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:3000')
+CORS(app, origins=[FRONTEND_URL, 'http://localhost:3000', 'http://localhost:8000'])
+
+# Environment settings
+DEBUG = os.getenv('FLASK_ENV') == 'development'
+app.config['JSON_SORT_KEYS'] = False
 
 def get_db_connection():
     """Create a PostgreSQL connection"""
