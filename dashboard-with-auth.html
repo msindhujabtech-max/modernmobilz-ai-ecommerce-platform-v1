@@ -408,7 +408,12 @@
     </div>
 
     <script>
-        const API_URL = 'http://localhost:8000';
+        // API Configuration - supports both local and Azure deployment
+        const isDevelopment = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+        const API_URL = isDevelopment 
+            ? 'http://localhost:8000/api/v1'
+            : `${window.location.origin}/api/v1`;
+        
         let authToken = localStorage.getItem('authToken');
         let currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
         let products = [];
@@ -416,33 +421,34 @@
         let cart = [];
 
         async function handleRegister() {
-            const name = document.getElementById('register-name').value;
+            const full_name = document.getElementById('register-name').value;
             const email = document.getElementById('register-email').value;
             const password = document.getElementById('register-password').value;
+            const phone = document.getElementById('register-phone')?.value || '9999999999';
 
-            if (!email || !password) {
+            if (!email || !password || !full_name) {
                 showNotification('Please fill all fields');
                 return;
             }
 
             try {
-                const response = await fetch(`${API_URL}/api/auth/register`, {
+                const response = await fetch(`${API_URL}/users/register`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email, password, name })
+                    body: JSON.stringify({ email, password, full_name, phone })
                 });
 
                 const result = await response.json();
 
-                if (result.status === 'success') {
-                    authToken = result.token;
+                if (response.ok) {
+                    authToken = result.access_token;
                     currentUser = result.user;
                     localStorage.setItem('authToken', authToken);
                     localStorage.setItem('currentUser', JSON.stringify(currentUser));
                     showNotification('✅ Registration successful!');
                     setTimeout(() => initializeApp(), 500);
                 } else {
-                    showNotification('❌ ' + result.message);
+                    showNotification('❌ ' + (result.detail || 'Registration failed'));
                 }
             } catch (error) {
                 showNotification('❌ Registration failed: ' + error.message);
@@ -459,7 +465,7 @@
             }
 
             try {
-                const response = await fetch(`${API_URL}/api/auth/login`, {
+                const response = await fetch(`${API_URL}/users/login`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ email, password })
@@ -467,15 +473,15 @@
 
                 const result = await response.json();
 
-                if (result.status === 'success') {
-                    authToken = result.token;
+                if (response.ok) {
+                    authToken = result.access_token;
                     currentUser = result.user;
                     localStorage.setItem('authToken', authToken);
                     localStorage.setItem('currentUser', JSON.stringify(currentUser));
                     showNotification('✅ Logged in successfully!');
                     setTimeout(() => initializeApp(), 500);
                 } else {
-                    showNotification('❌ ' + result.message);
+                    showNotification('❌ ' + (result.detail || 'Login failed'));
                 }
             } catch (error) {
                 showNotification('❌ Login failed: ' + error.message);
@@ -502,33 +508,33 @@
         async function fetchData() {
             try {
                 const [productsRes, brandsRes, cartRes] = await Promise.all([
-                    fetch(`${API_URL}/api/products`),
-                    fetch(`${API_URL}/api/brands`),
-                    fetch(`${API_URL}/api/cart`, {
+                    fetch(`${API_URL}/products`),
+                    fetch(`${API_URL}/brands`),
+                    fetch(`${API_URL}/cart`, {
                         headers: { 'Authorization': `Bearer ${authToken}` }
                     })
                 ]);
 
                 if (productsRes.ok) {
                     const pData = await productsRes.json();
-                    products = pData.data || [];
+                    products = Array.isArray(pData) ? pData : pData.data || [];
                 }
 
                 if (brandsRes.ok) {
                     const bData = await brandsRes.json();
-                    brands = bData.data || [];
+                    brands = Array.isArray(bData) ? bData : bData.data || [];
                 }
 
                 if (cartRes.ok) {
                     const cData = await cartRes.json();
-                    cart = cData.data || [];
+                    cart = cData.items || [];
                 }
 
                 renderProducts();
                 renderBrands();
                 updateCartCount();
             } catch (error) {
-                console.error('Error:', error);
+                console.error('Error fetching data:', error);
             }
         }
 
@@ -561,7 +567,7 @@
 
         async function addToCart(productId, name, price) {
             try {
-                const response = await fetch(`${API_URL}/api/cart/add`, {
+                const response = await fetch(`${API_URL}/cart/add-item`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -575,10 +581,12 @@
                     if (existingItem) {
                         existingItem.quantity++;
                     } else {
-                        cart.push({ product_id: productId, quantity: 1 });
+                        cart.push({ product_id: productId, quantity: 1, product_name: name, price: price });
                     }
                     updateCartCount();
                     showNotification(`✅ ${name} added to cart!`);
+                } else {
+                    showNotification('❌ Error adding to cart');
                 }
             } catch (error) {
                 showNotification('❌ Error: ' + error.message);
@@ -638,15 +646,7 @@
 
         async function removeFromCart(productId) {
             try {
-                await fetch(`${API_URL}/api/cart/remove`, {
-                    method: 'DELETE',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${authToken}`
-                    },
-                    body: JSON.stringify({ product_id: productId })
-                });
-
+                // Remove locally
                 cart = cart.filter(item => item.product_id !== productId);
                 updateCartCount();
                 renderCart();
@@ -656,7 +656,7 @@
             }
         }
 
-        function handleCheckout() {
+        async function handleCheckout() {
             if (cart.length === 0) {
                 showNotification('Your cart is empty!');
                 return;
@@ -667,10 +667,33 @@
                 return sum + (product ? product.price * item.quantity : 0);
             }, 0);
 
-            closeCart();
-            showNotification(`🎉 Order placed! Total: ₹${total.toLocaleString()}`);
-            cart = [];
-            updateCartCount();
+            try {
+                // Initiate checkout
+                const response = await fetch(`${API_URL}/checkout/initiate`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
+                    body: JSON.stringify({
+                        shipping_address: 'Default Address',
+                        shipping_city: 'City',
+                        shipping_postal_code: '000000'
+                    })
+                });
+
+                if (response.ok) {
+                    const order = await response.json();
+                    closeCart();
+                    showNotification(`🎉 Order placed! Order ID: ${order.order_id}, Total: ₹${total.toLocaleString()}`);
+                    cart = [];
+                    updateCartCount();
+                } else {
+                    showNotification('❌ Checkout failed');
+                }
+            } catch (error) {
+                showNotification('❌ Error: ' + error.message);
+            }
         }
 
         function switchTab(tabName) {
@@ -692,7 +715,7 @@
             if (authToken && currentUser.email) {
                 document.getElementById('auth-page').style.display = 'none';
                 document.getElementById('app-page').classList.add('active');
-                document.getElementById('user-name').textContent = currentUser.name || 'User';
+                document.getElementById('user-name').textContent = currentUser.full_name || currentUser.name || 'User';
                 document.getElementById('user-email').textContent = currentUser.email;
                 fetchData();
             }
